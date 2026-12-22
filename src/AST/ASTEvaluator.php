@@ -3,6 +3,7 @@
 namespace OxygenSuite\PhpAst\AST;
 
 use OxygenSuite\PhpAst\ContextProvider\ContextProvider;
+use OxygenSuite\PhpAst\ContextProvider\CurrencyResolver;
 use OxygenSuite\PhpAst\ContextProvider\DataResolver;
 use OxygenSuite\PhpAst\ContextProvider\NumberResolver;
 use OxygenSuite\PhpAst\ContextProvider\ScopeResolver;
@@ -36,6 +37,7 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
     private ?ScopeResolver $scopeResolver;
     private ?TextResolver $textResolver;
     private ?NumberResolver $numberResolver;
+    private ?CurrencyResolver $currencyResolver;
     private ?TranslationResolver $translationResolver;
 
     /**
@@ -60,6 +62,7 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
         $this->scopeResolver = $contextProvider instanceof ScopeResolver ? $contextProvider : null;
         $this->textResolver = $contextProvider instanceof TextResolver ? $contextProvider : null;
         $this->numberResolver = $contextProvider instanceof NumberResolver ? $contextProvider : null;
+        $this->currencyResolver = $contextProvider instanceof CurrencyResolver ? $contextProvider : null;
         $this->translationResolver = $contextProvider instanceof TranslationResolver ? $contextProvider : null;
         $this->resolvedPaths = new ASTCache(100);
     }
@@ -100,6 +103,37 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
     public function numberText(int|float $value, int $decimals): string
     {
         return $this->numberResolver?->resolveNumber($value, $decimals) ?? number_format($value, $decimals, '.', '');
+    }
+
+    /**
+     * The number as text, as an amount: as the CurrencyResolver writes it, or with a decimal point and no symbol
+     *
+     * @param int|float|string $value A number, or the text of one in plain digits, as "1250.50", which keeps its decimals
+     * @param ?int $decimals The decimals to round to, or null for at least two and any further ones the number has
+     */
+    public function currencyText(int|float|string $value, ?int $decimals = null): string
+    {
+        return $this->currencyResolver?->resolveCurrency($value, $decimals)
+            ?? ($decimals === null ? $this->plainAmount($value) : number_format((float) $value, $decimals, '.', ''));
+    }
+
+    /**
+     * The number with a decimal point, at least two decimals and any further ones it has
+     */
+    private function plainAmount(int|float|string $value): string
+    {
+        $text = (string) $value;
+
+        // A float PHP writes with an exponent, as 1.0E-5, is written out in full
+        if (str_contains($text, 'E')) {
+            $text = rtrim(rtrim(sprintf('%.14F', $value), '0'), '.');
+        }
+
+        [$integer, $decimals] = explode('.', $text, 2) + [1 => ''];
+        $amount = $integer . '.' . str_pad($decimals, 2, '0');
+
+        // A zero has no sign
+        return trim($amount, '-0.') === '' ? ltrim($amount, '-') : $amount;
     }
 
     /**

@@ -16,32 +16,19 @@ use RuntimeException;
 )]
 readonly class FixedFunction implements Formula
 {
-    use BlankTrait;
+    use NumberTextTrait;
 
     private const int DEFAULT_DECIMALS = 2;
-    private const int MAX_DECIMALS = 10;
 
     /**
      * @throws RuntimeException When the value is a list or a record
      */
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): string
     {
-        $value = $arguments[0] ?? null;
-
-        if (is_array($value) || is_object($value)) {
-            throw new RuntimeException('FIXED() writes one number; SUM() adds up a list first');
-        }
-
-        if ($this->isBlank($value)) {
-            return '';
-        }
-
-        if (! is_numeric($value)) {
-            return (string) $value;
-        }
-
-        $decimals = is_numeric($arguments[1] ?? null) ? (int) $arguments[1] : self::DEFAULT_DECIMALS;
-
-        return $evaluator->numberText($value + 0, max(0, min(self::MAX_DECIMALS, $decimals)));
+        return $this->numberText(
+            $arguments,
+            'FIXED',
+            fn(int|float|string $value, ?int $decimals) => $evaluator->numberText($value + 0, $decimals ?? self::DEFAULT_DECIMALS),
+        );
     }
 }

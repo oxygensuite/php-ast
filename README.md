@@ -120,7 +120,13 @@ All functions use **semicolons** (`;`) as argument separators.
 
 `FIXED(number; decimals)` writes a number as text with exactly that many decimals (default 2, at most 10), for printing:
 `FIXED(1.5; 5)` &rarr; `1.50000`. A [number resolver](#number-resolvers) gives it other separators.
-Its result is text, so calculate before it: `FIXED(net * 2)`, not `FIXED(net) * 2`.
+
+`CURRENCY(number; decimals)` writes a number as text, as an amount: with at least 2 decimals and any further
+ones it has, or rounded to exactly the decimals given (at most 10): `CURRENCY(4)` &rarr; `4.00`, `CURRENCY(0.12345)`
+&rarr; `0.12345`, `CURRENCY(0.12345; 2)` &rarr; `0.12`. A [currency resolver](#currency-resolvers) gives it other
+separators and a currency symbol.
+
+The result of both is text, so calculate before them: `FIXED(net * 2)`, not `FIXED(net) * 2`.
 
 ### Array Manipulation
 
@@ -291,6 +297,22 @@ separators for example:
 public function resolveNumber(int|float $value, int $decimals): string
 {
     return number_format($value, $decimals, ',', '.');
+}
+```
+
+### Currency Resolvers
+
+A context provider that also implements `CurrencyResolver` writes the amounts `CURRENCY()` gives as text, with its own
+separators and currency symbol for example. `$decimals` is `null` when the formula gives none: the amount then has at
+least 2 decimals and keeps any further ones. A number that is text, as `"1250.50"`, comes as that text, so none of its
+decimals are lost:
+
+```php
+public function resolveCurrency(int|float|string $value, ?int $decimals): string
+{
+    return $decimals === null
+        ? $this->formatter->amount($value)
+        : number_format((float) $value, $decimals, ',', '.') . ' €';
 }
 ```
 

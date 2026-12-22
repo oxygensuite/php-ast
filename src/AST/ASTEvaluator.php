@@ -5,6 +5,7 @@ namespace OxygenSuite\PhpAst\AST;
 use OxygenSuite\PhpAst\ContextProvider\ContextProvider;
 use OxygenSuite\PhpAst\ContextProvider\DataResolver;
 use OxygenSuite\PhpAst\ContextProvider\ScopeResolver;
+use OxygenSuite\PhpAst\ContextProvider\TextResolver;
 use OxygenSuite\PhpAst\ContextProvider\WildcardResolver;
 use OxygenSuite\PhpAst\Formulas\ASTFormula;
 use OxygenSuite\PhpAst\Formulas\FormulaRegistry;
@@ -29,6 +30,7 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
     private ASTCache $cache;
     private ?WildcardResolver $wildcardResolver;
     private ?ScopeResolver $scopeResolver;
+    private ?TextResolver $textResolver;
 
     /**
      * The items of MAP() and FILTER() being evaluated, innermost first, each with the path of its list
@@ -50,6 +52,7 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
         $this->cache = new ASTCache();
         $this->wildcardResolver = $contextProvider instanceof WildcardResolver ? $contextProvider : null;
         $this->scopeResolver = $contextProvider instanceof ScopeResolver ? $contextProvider : null;
+        $this->textResolver = $contextProvider instanceof TextResolver ? $contextProvider : null;
         $this->resolvedPaths = new ASTCache(100);
     }
 
@@ -79,7 +82,8 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
 
     public function visitLiteral(LiteralNode $node, array $context): mixed
     {
-        return $node->value;
+        // A text is given to the TextResolver when the formula is evaluated, never when it is parsed, which is cached
+        return is_string($node->value) && $this->textResolver !== null ? $this->textResolver->resolveText($node->value) : $node->value;
     }
 
     public function visitVariable(VariableNode $node, array $context): mixed

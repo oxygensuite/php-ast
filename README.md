@@ -256,6 +256,35 @@ class Scoped implements ContextProvider, ScopeResolver
 }
 ```
 
+### Text Resolvers
+
+A context provider that also implements `TextResolver` rewrites the texts a formula writes in quotes when the formula
+is evaluated, to translate them for example. It gets each text with its escapes read (`"Say \"hi\""` gives
+`Say "hi"`), and what it returns is a value: quotes, `;` or a trailing `\` in it are never read as part of the formula.
+A parsed formula is cached, so the texts are rewritten on every evaluation, never when the formula is parsed:
+
+```php
+use OxygenSuite\PhpAst\ContextProvider\ContextProvider;
+use OxygenSuite\PhpAst\ContextProvider\TextResolver;
+
+class English implements ContextProvider, TextResolver
+{
+    public function getContextValue(string $key): mixed
+    {
+        return null;
+    }
+
+    public function resolveText(string $text): string
+    {
+        return ['Σύνολο' => 'Total'][$text] ?? $text;
+    }
+}
+
+$evaluator = new FormulaEvaluator(new English());
+$evaluator->evaluate('CONCAT("Σύνολο: "; total)', ['total' => 12.4]); // "Σύνολο: 12.4": "Σύνολο: " has no translation
+$evaluator->evaluate('CONCAT("Σύνολο"; ": "; total)', ['total' => 12.4]); // "Total: 12.4"
+```
+
 ## Custom Functions
 
 ### Simple Function

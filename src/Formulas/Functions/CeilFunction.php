@@ -20,10 +20,6 @@ readonly class CeilFunction implements Formula
      */
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): float
     {
-        if (empty($arguments)) {
-            return 0;
-        }
-
         $value = $arguments[0];
 
         if (is_array($value)) {

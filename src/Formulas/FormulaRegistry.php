@@ -118,7 +118,7 @@ class FormulaRegistry
     }
 
     /**
-     * Extract content within balanced parentheses starting from a given position
+     * Extract content within balanced parentheses starting from a given position, those in quotes aside
      * Returns the content without the outer parentheses, or null if unbalanced
      */
     private static function extractBalancedParentheses(string $text, int $startPos): ?string
@@ -126,11 +126,16 @@ class FormulaRegistry
         $depth = 1; // We're already past the opening paren
         $length = strlen($text);
         $content = '';
+        $quote = null;
 
         for ($i = $startPos; $i < $length; $i++) {
             $char = $text[$i];
 
-            if ($char === '(') {
+            if (($char === '"' || $char === "'") && ($quote === null || $quote === $char) && ($text[$i - 1] ?? '') !== '\\') {
+                $quote = $quote === null ? $char : null;
+            } elseif ($quote !== null) {
+                // Text, whatever brackets it has
+            } elseif ($char === '(') {
                 $depth++;
             } elseif ($char === ')') {
                 $depth--;
@@ -160,7 +165,7 @@ class FormulaRegistry
                 }
                 // Get the first word from the class name as the function name (e.g., SumFunction => SUM)
                 $functionName = substr($className, 0, -8);
-                $this->register(strtoupper($functionName), new $fullClassName());
+                $this->register($functionName, new $fullClassName());
             }
         }
     }

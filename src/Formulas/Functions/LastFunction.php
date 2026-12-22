@@ -21,10 +21,6 @@ readonly class LastFunction implements Formula
      */
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): string|float|array|int|null
     {
-        if (empty($arguments)) {
-            return null;
-        }
-
         $result = $arguments[0];
 
         if (is_array($result)) {

@@ -19,10 +19,6 @@ readonly class SortFunction implements Formula
 {
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): string|array
     {
-        if (empty($arguments)) {
-            return [];
-        }
-
         $result = $arguments[0];
 
         if (is_array($result)) {

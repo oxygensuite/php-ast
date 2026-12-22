@@ -12,8 +12,8 @@ class FormulaParser
      */
     public static function unquoteString(string $value): string
     {
-        if (preg_match('/^["\'](.+)["\']$/', $value, $matches)) {
-            return $matches[1];
+        if (preg_match('/^(["\'])(.*)\1$/s', $value, $matches)) {
+            return $matches[2];
         }
 
         return $value;

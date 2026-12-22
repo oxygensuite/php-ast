@@ -10,6 +10,9 @@ use OxygenSuite\PhpAst\Formulas\FormulaRegistry;
  */
 class Tokenizer
 {
+    /** The binary operators of each precedence level, lowest first; each level is left-associative */
+    private const array BINARY_LEVELS = [['??', '?:'], ['||'], ['&&'], ['==', '!=', '<=', '>=', '<', '>', '=', '<=>'], ['+', '-'], ['*', '/', '%'], ['**']];
+
     private const int MAX_FORMULA_LENGTH = 10_000;
 
     private int $position = 0;
@@ -24,8 +27,6 @@ class Tokenizer
         if (strlen($formula) > self::MAX_FORMULA_LENGTH) {
             throw new ParseException('Formula exceeds maximum allowed length');
         }
-
-        FormulaRegistry::ensureInitialized();
 
         $this->input = trim($formula);
         $this->length = strlen($this->input);
@@ -43,163 +44,25 @@ class Tokenizer
         return $node;
     }
 
-    private function parseExpression(): ASTNode
+    private function parseExpression(int $level = 0): ASTNode
     {
-        return $this->parseNullCoalescing();
-    }
+        if ($level === count(self::BINARY_LEVELS)) {
+            return $this->parseTerm();
+        }
 
-    private function parseNullCoalescing(): ASTNode
-    {
-        $left = $this->parseLogicalOr();
+        $left = $this->parseExpression($level + 1);
 
-        while (!$this->isAtEnd()) {
+        while (true) {
             $this->skipWhitespace();
             $operator = $this->peekOperator();
 
-            if (!in_array($operator, ['??', '?:'])) {
-                break;
+            if (! in_array($operator, self::BINARY_LEVELS[$level], true)) {
+                return $left;
             }
 
-            $this->consumeOperator($operator);
-            $this->skipWhitespace();
-
-            $right = $this->parseLogicalOr();
-            $left = new BinaryOpNode($operator, $left, $right);
+            $this->position += strlen($operator);
+            $left = new BinaryOpNode($operator, $left, $this->parseExpression($level + 1));
         }
-
-        return $left;
-    }
-
-    private function parseLogicalOr(): ASTNode
-    {
-        $left = $this->parseLogicalAnd();
-
-        while (!$this->isAtEnd()) {
-            $this->skipWhitespace();
-            $operator = $this->peekOperator();
-
-            if ($operator !== '||') {
-                break;
-            }
-
-            $this->consumeOperator($operator);
-            $this->skipWhitespace();
-
-            $right = $this->parseLogicalAnd();
-            $left = new BinaryOpNode($operator, $left, $right);
-        }
-
-        return $left;
-    }
-
-    private function parseLogicalAnd(): ASTNode
-    {
-        $left = $this->parseComparison();
-
-        while (!$this->isAtEnd()) {
-            $this->skipWhitespace();
-            $operator = $this->peekOperator();
-
-            if ($operator !== '&&') {
-                break;
-            }
-
-            $this->consumeOperator($operator);
-            $this->skipWhitespace();
-
-            $right = $this->parseComparison();
-            $left = new BinaryOpNode($operator, $left, $right);
-        }
-
-        return $left;
-    }
-
-    private function parseComparison(): ASTNode
-    {
-        $left = $this->parseAddition();
-
-        while (!$this->isAtEnd()) {
-            $this->skipWhitespace();
-            $operator = $this->peekOperator();
-
-            if (!in_array($operator, ['==', '!=', '<=', '>=', '<', '>', '=', '<=>'])) {
-                break;
-            }
-
-            $this->consumeOperator($operator);
-            $this->skipWhitespace();
-
-            $right = $this->parseAddition();
-            $left = new BinaryOpNode($operator, $left, $right);
-        }
-
-        return $left;
-    }
-
-    private function parseAddition(): ASTNode
-    {
-        $left = $this->parseMultiplication();
-
-        while (!$this->isAtEnd()) {
-            $this->skipWhitespace();
-            $operator = $this->peekOperator();
-
-            if (!in_array($operator, ['+', '-'])) {
-                break;
-            }
-
-            $this->consumeOperator($operator);
-            $this->skipWhitespace();
-
-            $right = $this->parseMultiplication();
-            $left = new BinaryOpNode($operator, $left, $right);
-        }
-
-        return $left;
-    }
-
-    private function parseMultiplication(): ASTNode
-    {
-        $left = $this->parseExponentiation();
-
-        while (!$this->isAtEnd()) {
-            $this->skipWhitespace();
-            $operator = $this->peekOperator();
-
-            if (!in_array($operator, ['*', '/', '%'])) {
-                break;
-            }
-
-            $this->consumeOperator($operator);
-            $this->skipWhitespace();
-
-            $right = $this->parseExponentiation();
-            $left = new BinaryOpNode($operator, $left, $right);
-        }
-
-        return $left;
-    }
-
-    private function parseExponentiation(): ASTNode
-    {
-        $left = $this->parseTerm();
-
-        while (!$this->isAtEnd()) {
-            $this->skipWhitespace();
-            $operator = $this->peekOperator();
-
-            if ($operator !== '**') {
-                break;
-            }
-
-            $this->consumeOperator($operator);
-            $this->skipWhitespace();
-
-            $right = $this->parseTerm();
-            $left = new BinaryOpNode($operator, $left, $right);
-        }
-
-        return $left;
     }
 
     private function parseTerm(): ASTNode
@@ -325,12 +188,10 @@ class Tokenizer
         while (!$this->isAtEnd() && $this->peek() !== $quote) {
             if ($this->peek() === '\\' && $this->peekNext() === $quote) {
                 $this->position++; // Skip backslash
-                $value .= $this->peek();
-                $this->position++;
-            } else {
-                $value .= $this->peek();
-                $this->position++;
             }
+
+            $value .= $this->peek();
+            $this->position++;
         }
 
         $this->consume($quote);
@@ -340,13 +201,9 @@ class Tokenizer
 
     private function parseNumber(): LiteralNode
     {
-        $start = $this->position;
-
-        while (!$this->isAtEnd() && (is_numeric($this->peek()) || $this->peek() === '.')) {
-            $this->position++;
-        }
-
-        $value = substr($this->input, $start, $this->position - $start);
+        preg_match('/\G\d+(\.\d*)?/', $this->input, $matches, 0, $this->position);
+        $value = $matches[0];
+        $this->position += strlen($value);
 
         return new LiteralNode(str_contains($value, '.') ? (float) $value : (int) $value);
     }
@@ -364,6 +221,12 @@ class Tokenizer
         // Transform wildcards to PLUCK calls if present
         if (str_contains($path, '*')) {
             $transformed = WildcardTransformer::transform($path);
+
+            // A "*" that is not a whole segment with a field after it, as in lines.*quantity or lines.*, has no expansion
+            if ($transformed === $path || preg_match('/\.\*\.\*|\.\*$|\.\.|\.$/', $path)) {
+                throw new ParseException("Invalid wildcard path '{$path}' at position {$start}: write list.*.field");
+            }
+
             // Reparse the transformed expression
             $savedInput = $this->input;
             $savedPosition = $this->position;
@@ -383,7 +246,12 @@ class Tokenizer
             return new WildcardPathNode($path, $node, ofItem: $this->itemArguments > 0);
         }
 
-        return new VariableNode($path);
+        return match ($path) {
+            'true', 'TRUE' => new LiteralNode(true),
+            'false', 'FALSE' => new LiteralNode(false),
+            'null', 'NULL' => new LiteralNode(null),
+            default => new VariableNode($path),
+        };
     }
 
     /**
@@ -398,7 +266,7 @@ class Tokenizer
 
     private const array THREE_CHAR_OPS = ['<=>' => true];
     private const array TWO_CHAR_OPS = ['==' => true, '!=' => true, '<=' => true, '>=' => true, '**' => true, '&&' => true, '||' => true, '??' => true, '?:' => true];
-    private const array SINGLE_CHAR_OPS = ['+' => true, '-' => true, '*' => true, '/' => true, '%' => true, '>' => true, '<' => true, '=' => true, '!' => true];
+    private const array SINGLE_CHAR_OPS = ['+' => true, '-' => true, '*' => true, '/' => true, '%' => true, '>' => true, '<' => true, '=' => true];
 
     private function peekOperator(): ?string
     {
@@ -428,22 +296,13 @@ class Tokenizer
         return null;
     }
 
-    private function consumeOperator(string $operator): void
-    {
-        $length = strlen($operator);
-        if (substr($this->input, $this->position, $length) !== $operator) {
-            throw new ParseException("Expected operator '$operator' at position {$this->position}");
-        }
-        $this->position += $length;
-    }
-
     /**
      * The error for what stands at the current position, a character or the formula's end, where the grammar expected
      * something else, such as "')'"
      */
     private function unexpected(?string $expected = null): ParseException
     {
-        $found = $this->isAtEnd() ? 'end of the formula' : "character '{$this->peek()}'";
+        $found = $this->isAtEnd() ? 'end of the formula' : sprintf("character '%s'", mb_substr(mb_strcut($this->input, $this->position, 4), 0, 1));
 
         return new ParseException($expected === null
             ? "Unexpected {$found} at position {$this->position}"

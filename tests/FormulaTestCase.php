@@ -19,6 +19,6 @@ class FormulaTestCase extends TestCase
     {
         $evaluator = new FormulaEvaluator();
 
-        return $evaluator->evaluate($formula, array_merge($this->data, $context ?? $this->data));
+        return $evaluator->evaluate($formula, array_merge($this->data, $context ?? []));
     }
 }

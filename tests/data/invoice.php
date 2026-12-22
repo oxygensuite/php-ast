@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'customer' => ['address' => ['street' => 'Ερμού', 'building_number' => '1', 'postal_code' => '10551', 'city' => 'Αθήνα']],
     'uid' => '1',
     'mark' => 123456789,
     'lines' => [

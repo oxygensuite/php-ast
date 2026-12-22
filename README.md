@@ -85,12 +85,16 @@ Listed from highest to lowest precedence:
 | 6          | `\|\|`                            | Logical OR                       |
 | 7          | `??` `?:`                         | Null coalescing, elvis           |
 
-Parentheses override precedence: `(a + b) * c`.
+Parentheses override precedence: `(a + b) * c`. Operators of one level are read from left to right, `**` too, and a
+leading minus comes first: `2 ** 3 ** 2` is `64` and `-2 ** 2` is `4`. `true`, `false` and `null` are the values, not
+names.
 
-Variables keep their values' types, so text compares and combines as text: `customer.name == "ACME"`,
-`street || city`. `+` adds numbers, including a number written as text when the other side is a number (`"1" + 5` is
-`6`), and joins text otherwise, so codes keep their digits (`"001" + "12"` is `"00112"`). `&&`, `||`
-and `?:` read a value as true or false the way `IF()` does: text is false only when it is `""`, `"0"` or `"false"`.
+Variables keep their values' types, so text compares and combines as text: `customer.name == "ACME"`, `street || city`.
+`==` and `!=` match two texts exactly, so `"24.00" == "24"` is false; compare with a number to compare amounts: `"24.00"
+== 24` is true. `<`, `>` and the rest read texts that are numbers as numbers. `+` adds numbers, including a number
+written as text when the other side is a number (`"1" + 5` is `6`), and joins text otherwise, so codes keep their digits
+(`"001" + "12"` is `"00112"`). `&&`, `||` and `?:` read a value as true or false the way `IF()` does: text is false only
+when it is `""`, `"0"` or `"false"`.
 
 ## Functions
 
@@ -114,12 +118,16 @@ All functions use **semicolons** (`;`) as argument separators.
 | `CEIL(value)`             | Round up                    | `CEIL(10.1)` &rarr; `11`          |
 | `FLOOR(value)`            | Round down                  | `FLOOR(10.9)` &rarr; `10`         |
 
+`FIXED(number; decimals)` writes a number as text with exactly that many decimals (default 2, at most 10), for printing:
+`FIXED(1.5; 5)` &rarr; `1.50000`. A [number resolver](#number-resolvers) gives it other separators.
+Its result is text, so calculate before it: `FIXED(net * 2)`, not `FIXED(net) * 2`.
+
 ### Array Manipulation
 
 | Function                        | Description                                | Example                             |
 |---------------------------------|--------------------------------------------|-------------------------------------|
 | `PLUCK(array; "key")`           | Extract column from array of objects       | `PLUCK(lines; "quantity")`          |
-| `FLAT(array; depth)`            | Flatten nested arrays (default depth: 1)   | `FLAT([[1,2],[3,[4,5]]]; 2)`        |
+| `FLAT(array; depth)`            | Flatten nested arrays (default depth: 1)   | `FLAT(lines.*.taxes; 2)`             |
 | `MAP(array; expr)`              | Apply expression per item                  | `MAP(lines; quantity * unit_price)` |
 | `FILTER(array; condition)`      | Filter items by condition                  | `FILTER(lines; unit_price > 10)`    |
 | `GROUP(array; "key")`           | Group items by key                         | `GROUP(lines; "tax_category")`      |
@@ -139,6 +147,24 @@ All functions use **semicolons** (`;`) as argument separators.
 | `VALUE(array; "key")`           | Get value by key                  | `VALUE(line; "quantity")`             |
 | `EMPTY(value)`                  | Missing, blank or an empty list   | `EMPTY(customer.name)`                |
 | `EXISTS(value)`                 | Not empty: zero counts as a value | `EXISTS(header.series)`               |
+
+`NOT(condition)` tells whether a condition does not hold, and `TRANSLATE(text)` gives a text's translation, from a
+[translation resolver](#translation-resolvers).
+
+`IFEMPTY(value; default; …)` gives the first value that is not empty; unlike `?:`, zero counts as a value.
+`ADDRESS(address)` writes a record with `street`, `building_number`, `postal_code` and `city` on one line, without the
+parts it lacks: `Ermou 1, 10551 Athens`.
+
+`SWITCH(value; case; result; …; default)` gives the result of the first case the value is, and `IN(value; option; …)`
+whether it is one of the options. Both compare as `==` does: texts match exactly, so `"1.1"` is not `"1.10"`, and a
+missing value is the same as `0` and `""`. `STARTSWITH(text; prefix; …)` tells whether a text starts with one of the
+prefixes:
+
+```php
+$evaluator->evaluate('SWITCH(currency; "EUR"; "€"; "USD"; "$"; currency)', ['currency' => 'EUR']); // €
+$evaluator->evaluate('IN(type; "1.2"; "1.3")', ['type' => '1.3']);                                 // true
+$evaluator->evaluate('STARTSWITH(type; "11.")', ['type' => '11.2']);                               // true
+```
 
 ## Composing Functions
 
@@ -256,6 +282,29 @@ class Scoped implements ContextProvider, ScopeResolver
 }
 ```
 
+### Number Resolvers
+
+A context provider that also implements `NumberResolver` writes the numbers `FIXED()` gives as text, with its own
+separators for example:
+
+```php
+public function resolveNumber(int|float $value, int $decimals): string
+{
+    return number_format($value, $decimals, ',', '.');
+}
+```
+
+### Translation Resolvers
+
+A context provider that also implements `TranslationResolver` translates the texts `TRANSLATE()` is given:
+
+```php
+public function resolveTranslation(string $text): string
+{
+    return $this->texts[$text] ?? $text;
+}
+```
+
 ### Text Resolvers
 
 A context provider that also implements `TextResolver` rewrites the texts a formula writes in quotes when the formula
@@ -285,48 +334,6 @@ $evaluator->evaluate('CONCAT("Σύνολο: "; total)', ['total' => 12.4]); // "
 $evaluator->evaluate('CONCAT("Σύνολο"; ": "; total)', ['total' => 12.4]); // "Total: 12.4"
 ```
 
-## Custom Functions
-
-### Simple Function
-
-Implement the `Formula` interface:
-
-```php
-use OxygenSuite\PhpAst\AST\ASTEvaluator;
-use OxygenSuite\PhpAst\Formulas\Formula;
-
-readonly class DoubleFunction implements Formula
-{
-    public function execute(array $arguments, array $data, ASTEvaluator $evaluator): float|int|string|array
-    {
-        return ($arguments[0] ?? 0) * 2;
-    }
-}
-```
-
-### AST-Aware Function
-
-For functions that need per-item evaluation (like MAP/FILTER), implement `ASTFormula` instead. It receives raw AST nodes so you can evaluate expressions against each item:
-
-```php
-use OxygenSuite\PhpAst\AST\ASTEvaluator;
-use OxygenSuite\PhpAst\Formulas\ASTFormula;
-
-readonly class MyTransform implements ASTFormula
-{
-    public function execute(array $astNodes, array $data, ASTEvaluator $evaluator): mixed
-    {
-        [$itemsNode, $callbackNode] = $astNodes;
-        $items = $itemsNode->accept($evaluator, $data);
-
-        return array_map(
-            fn($item) => $callbackNode->accept($evaluator, $item),
-            $items,
-        );
-    }
-}
-```
-
 ## Caching
 
 Parsed ASTs are automatically cached per evaluator instance (default: 1000 entries). Repeated evaluation of the same formula string skips parsing entirely.
@@ -345,7 +352,8 @@ $evaluator->clearCache();
 | Unknown function     | Throws `ParseException`   |
 | Invalid expression   | Throws `ParseException`   |
 | Arithmetic on text   | Throws `RuntimeException` |
-| Recursion depth > 32 | Throws `RuntimeException` |
+| Arithmetic on a list | Throws `RuntimeException` |
+| Nesting depth > 512  | Throws `RuntimeException` |
 
 ## License
 

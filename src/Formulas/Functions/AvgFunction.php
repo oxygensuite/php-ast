@@ -19,19 +19,6 @@ readonly class AvgFunction implements Formula
 {
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): float
     {
-        if (empty($arguments)) {
-            return 0;
-        }
-
-        // If a single argument that's an array, calculate average
-        if (count($arguments) === 1 && is_array($arguments[0])) {
-            $values = $arguments[0];
-            $sum = array_sum(array_map('floatval', $values));
-            $count = count($values);
-
-            return $count === 0 ? 0 : ($sum / $count);
-        }
-
         // If multiple arguments, calculate the average of all
         $sum = 0;
         $count = 0;

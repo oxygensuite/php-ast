@@ -24,10 +24,6 @@ readonly class FlatFunction implements Formula
      */
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): array
     {
-        if (empty($arguments)) {
-            return [];
-        }
-
         $source = $arguments[0];
         $depth = isset($arguments[1]) ? (int) $arguments[1] : 1;
 

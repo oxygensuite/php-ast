@@ -19,10 +19,6 @@ readonly class MinFunction implements Formula
 {
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): float
     {
-        if (empty($arguments)) {
-            return 0;
-        }
-
         // If a single argument that's an array, find min
         if (count($arguments) === 1 && is_array($arguments[0])) {
             return empty($arguments[0]) ? 0 : min(array_map('floatval', $arguments[0]));

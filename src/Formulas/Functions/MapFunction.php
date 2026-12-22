@@ -5,6 +5,7 @@ namespace OxygenSuite\PhpAst\Formulas\Functions;
 use OxygenSuite\PhpAst\AST\ASTEvaluator;
 use OxygenSuite\PhpAst\Formulas\ASTFormula;
 use OxygenSuite\PhpAst\Formulas\FunctionDefinition;
+use RuntimeException;
 
 /**
  * Applies an expression to each item in an array
@@ -23,16 +24,16 @@ readonly class MapFunction implements ASTFormula
 {
     public function execute(array $astNodes, array $data, ASTEvaluator $evaluator): array
     {
-        if (count($astNodes) < 2) {
-            return [];
-        }
-
         [$itemsNode, $callbackNode] = $astNodes;
 
         $items = $itemsNode->accept($evaluator, $data);
 
         if (!is_array($items) || empty($items)) {
             return [];
+        }
+
+        if (array_any($items, static fn(mixed $item): bool => ! is_array($item))) {
+            throw new RuntimeException('MAP() reads a list of records, such as lines, not a list of values or one record');
         }
 
         $path = $evaluator->listPath($itemsNode);

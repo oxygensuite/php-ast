@@ -20,14 +20,9 @@ readonly class DataResolver
      */
     public function resolve(array $data, string $key, mixed $default = null): mixed
     {
-        $parts = explode('.', $key);
-        if (empty($parts)) {
-            return $default;
-        }
-
         $current = $data;
 
-        foreach ($parts as $part) {
+        foreach (explode('.', $key) as $part) {
             $current = $current[$part] ?? $default;
 
             if ($current === null) {

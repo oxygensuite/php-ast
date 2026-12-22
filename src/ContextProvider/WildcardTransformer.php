@@ -6,8 +6,6 @@ use RuntimeException;
 
 /**
  * Transforms wildcard paths into nested PLUCK function calls
- * Example: lines.*.quantity -> PLUCK(lines; quantity)
- * Example: lines.*.taxes.*.amount -> PLUCK(PLUCK(lines; taxes); amount)
  */
 class WildcardTransformer
 {
@@ -24,8 +22,8 @@ class WildcardTransformer
      *
      * Examples:
      * - lines.*.quantity -> PLUCK(lines; "quantity")
-     * - lines.*.taxes.*.amount -> PLUCK(PLUCK(lines; "taxes"); "amount")
-     * - items.*.details.*.props.*.value -> PLUCK(PLUCK(PLUCK(items; "details"); "props"); "value")
+     * - lines.*.taxes.*.amount -> PLUCK(FLAT(PLUCK(lines; "taxes")); "amount")
+     * - items.*.details.*.props.*.value -> PLUCK(FLAT(PLUCK(FLAT(PLUCK(items; "details")); "props")); "value")
      */
     public static function transform(string $path): string
     {
@@ -58,12 +56,7 @@ class WildcardTransformer
     }
 
     /**
-     * Build nested PLUCK calls based on wildcard positions
-     *
-     * Examples:
-     * lines.*.quantity -> PLUCK(lines; "quantity")
-     * lines.*.taxes.*.amount -> PLUCK(FLAT(PLUCK(lines; "taxes")); "amount")
-     * items.*.details.*.props.*.value -> PLUCK(FLAT(PLUCK(FLAT(PLUCK(items; "details")); "props")); "value")
+     * Build nested PLUCK calls based on wildcard positions, see transform()
      */
     private static function buildNestedPluck(array $segments, array $wildcardIndices): string
     {

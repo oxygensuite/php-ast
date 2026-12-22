@@ -4,11 +4,14 @@ namespace OxygenSuite\PhpAst\AST;
 
 use OxygenSuite\PhpAst\ContextProvider\ContextProvider;
 use OxygenSuite\PhpAst\ContextProvider\DataResolver;
+use OxygenSuite\PhpAst\ContextProvider\NumberResolver;
 use OxygenSuite\PhpAst\ContextProvider\ScopeResolver;
 use OxygenSuite\PhpAst\ContextProvider\TextResolver;
+use OxygenSuite\PhpAst\ContextProvider\TranslationResolver;
 use OxygenSuite\PhpAst\ContextProvider\WildcardResolver;
 use OxygenSuite\PhpAst\Formulas\ASTFormula;
 use OxygenSuite\PhpAst\Formulas\FormulaRegistry;
+use OxygenSuite\PhpAst\Formulas\Functions\SameValueTrait;
 use OxygenSuite\PhpAst\Formulas\Functions\TruthyTrait;
 use RuntimeException;
 
@@ -17,9 +20,10 @@ use RuntimeException;
  */
 class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
 {
+    use SameValueTrait;
     use TruthyTrait;
 
-    private const int MAX_RECURSION_DEPTH = 32;
+    private const int MAX_RECURSION_DEPTH = 512;
 
     /** The operators that read their operands as numbers, see toNumber() */
     private const array ARITHMETIC_OPERATORS = ['+' => true, '-' => true, '*' => true, '/' => true, '%' => true, '**' => true];
@@ -31,6 +35,8 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
     private ?WildcardResolver $wildcardResolver;
     private ?ScopeResolver $scopeResolver;
     private ?TextResolver $textResolver;
+    private ?NumberResolver $numberResolver;
+    private ?TranslationResolver $translationResolver;
 
     /**
      * The items of MAP() and FILTER() being evaluated, innermost first, each with the path of its list
@@ -53,6 +59,8 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
         $this->wildcardResolver = $contextProvider instanceof WildcardResolver ? $contextProvider : null;
         $this->scopeResolver = $contextProvider instanceof ScopeResolver ? $contextProvider : null;
         $this->textResolver = $contextProvider instanceof TextResolver ? $contextProvider : null;
+        $this->numberResolver = $contextProvider instanceof NumberResolver ? $contextProvider : null;
+        $this->translationResolver = $contextProvider instanceof TranslationResolver ? $contextProvider : null;
         $this->resolvedPaths = new ASTCache(100);
     }
 
@@ -67,7 +75,7 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
         try {
             // A plain path, such as "summary.total_net_amount", is read as the variable it parses to, without parsing it
             $path = trim($formula);
-            if (preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/', $path)) {
+            if (preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/', $path) && ! in_array(strtolower($path), ['true', 'false', 'null'], true)) {
                 return $this->variable($path, $data);
             }
 
@@ -84,6 +92,22 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
     {
         // A text is given to the TextResolver when the formula is evaluated, never when it is parsed, which is cached
         return is_string($node->value) && $this->textResolver !== null ? $this->textResolver->resolveText($node->value) : $node->value;
+    }
+
+    /**
+     * The number as text with exactly that many decimals, as the NumberResolver writes it, or with a decimal point
+     */
+    public function numberText(int|float $value, int $decimals): string
+    {
+        return $this->numberResolver?->resolveNumber($value, $decimals) ?? number_format($value, $decimals, '.', '');
+    }
+
+    /**
+     * The text's translation, as the TranslationResolver gives it, or the text itself
+     */
+    public function translation(string $text): string
+    {
+        return $this->translationResolver?->resolveTranslation($text) ?? $text;
     }
 
     public function visitVariable(VariableNode $node, array $context): mixed
@@ -184,14 +208,10 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
     public function visitFunction(FunctionNode $node, array $context): mixed
     {
         if (++$this->currentDepth > self::MAX_RECURSION_DEPTH) {
-            $this->currentDepth = 0;
-
             throw new RuntimeException('Formula recursion depth exceeded');
         }
 
         try {
-            FormulaRegistry::ensureInitialized();
-
             // Get the handler for this function
             $handler = FormulaRegistry::getHandlerByName($node->name);
             if ($handler === null) {
@@ -219,8 +239,6 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
     public function visitBinaryOp(BinaryOpNode $node, array $context): mixed
     {
         if (++$this->currentDepth > self::MAX_RECURSION_DEPTH) {
-            $this->currentDepth = 0;
-
             throw new RuntimeException('Formula recursion depth exceeded');
         }
 
@@ -254,11 +272,11 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
             '<' => $left < $right,
             '>=' => $left >= $right,
             '<=' => $left <= $right,
-            '==', '=' => $left == $right,
-            '!=' => $left != $right,
+            '==', '=' => $this->isSame($left, $right),
+            '!=' => ! $this->isSame($left, $right),
             '&&' => $this->isTruthy($left) && $this->isTruthy($right),
             '||' => $this->isTruthy($left) || $this->isTruthy($right),
-            '%' => $right !== 0 && $right !== 0.0 ? ($left % $right) : 0,
+            '%' => (int) $right !== 0 ? (int) $left % (int) $right : 0,
             '**' => abs($right) > 1000 ? throw new RuntimeException('Exponent exceeds maximum allowed value') : pow($left, $right),
             '<=>' => $left <=> $right,
             '??' => $left ?? $right,
@@ -299,6 +317,7 @@ class ASTEvaluator implements ASTVisitor, WildcardPathVisitor
         return match (true) {
             is_string($value) && is_numeric($value) => $value + 0,
             is_string($value) => throw new RuntimeException("'{$operator}' needs numbers, got the text '{$value}'"),
+            is_array($value) => throw new RuntimeException("'{$operator}' needs numbers, got a list or a record; SUM() adds up a list and MAP() calculates per item"),
             $value === null, is_bool($value) => (int) $value,
             default => $value,
         };

@@ -24,10 +24,6 @@ readonly class GroupFunction implements Formula
      */
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): array
     {
-        if (count($arguments) < 2) {
-            return [];
-        }
-
         [$source, $key] = $arguments;
 
         // Handle the result - if it's not an array, make it one
@@ -50,7 +46,7 @@ readonly class GroupFunction implements Formula
 
         foreach ($array as $item) {
             if (is_array($item) && isset($item[$key])) {
-                $groupValue = $item[$key];
+                $groupValue = is_float($item[$key]) ? (string) $item[$key] : $item[$key];
 
                 if (!isset($result[$groupValue])) {
                     $result[$groupValue] = [];

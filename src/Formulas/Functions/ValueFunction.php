@@ -17,10 +17,6 @@ readonly class ValueFunction implements Formula
 {
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): string|float|array|int|null
     {
-        if (count($arguments) < 2) {
-            return '';
-        }
-
         [$source, $column] = $arguments;
 
         if (!is_array($source)) {

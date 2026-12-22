@@ -23,15 +23,6 @@ readonly class SumFunction implements Formula
 {
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): float|int
     {
-        if (empty($arguments)) {
-            return 0;
-        }
-
-        // If single argument that's an array, sum it
-        if (count($arguments) === 1 && is_array($arguments[0])) {
-            return empty($arguments[0]) ? 0 : array_sum(array_map('floatval', $arguments[0]));
-        }
-
         // If multiple arguments, sum them all
         $sum = 0;
         foreach ($arguments as $arg) {

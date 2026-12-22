@@ -16,12 +16,8 @@ use OxygenSuite\PhpAst\Formulas\FunctionDefinition;
 )]
 readonly class JoinFunction implements Formula
 {
-    public function execute(array $arguments, array $data, ASTEvaluator $evaluator): string|array
+    public function execute(array $arguments, array $data, ASTEvaluator $evaluator): string
     {
-        if (count($arguments) < 2) {
-            return [];
-        }
-
         [$source, $separator] = $arguments;
 
         // Ensure source is an array

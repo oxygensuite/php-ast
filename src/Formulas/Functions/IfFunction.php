@@ -19,10 +19,6 @@ readonly class IfFunction implements Formula
 
     public function execute(array $arguments, array $data, ASTEvaluator $evaluator): string|array|float|int|null
     {
-        if (count($arguments) !== 3) {
-            return '';
-        }
-
         [$condition, $trueValue, $falseValue] = $arguments;
 
         return $this->isTruthy($condition) ? $trueValue : $falseValue;
